@@ -1,10 +1,7 @@
 # Dataset converters
 
-These scripts adapt the three original QRPO converters for local use. They retain
-the Swift JSONL schema, prompts, split conventions and default ID offsets. The
-changes add explicit input paths, validation and exclusive output creation. Run
-from the repository root with the project dependencies installed. Supply your
-own datasets. Existing output files are never overwritten.
+Convert the original annotations to Swift JSONL from the repository root.
+Use a new output directory for each conversion.
 
 ## Convert annotations
 
@@ -23,8 +20,8 @@ python tools/data/convert_avvg_refgeo_to_jsonl.py \
 ```
 
 - **RRSIS-D** requires `instances.json` and `refs.json` (a JSON array of
-  references). For the original `refs(unc).p`, append `--trust-pickle` **only
-  if you trust its source**. Unpickling can execute arbitrary code. The converter
+  references). For a trusted `refs(unc).p` file, append `--trust-pickle`.
+  Pickle files can execute code when loaded. The converter
   uses the first sentence and the supplied split. The source boxes are pixel
   `xyxy` despite the COCO-style structure. Fractional pixels are truncated.
   IDs equal `100000 + ann_id`. When multiple references share an
@@ -34,9 +31,8 @@ python tools/data/convert_avvg_refgeo_to_jsonl.py \
 - **DIOR-RSVG** (source name `RSVG-DIOR`) requires `Annotations/*.xml` and
   `train.txt`, `val.txt`, `test.txt`. Split files index individual objects
   from zero in sorted XML filename order and then document order. Each index
-  must appear exactly once across the splits. Each object requires a nonempty
-  `<description>`. A missing expression stops conversion so a class label cannot
-  silently replace a grounding query. IDs are `300000 + index`.
+  must appear exactly once across the splits. Use each object's `<description>`
+  as the referring expression. IDs are `300000 + index`.
 - **AVVG-refGeo** requires `metainfo/avvg_train.jsonl` and
   `metainfo/avvg_test.jsonl`. Pillow reads image dimensions. Valid rows receive
   consecutive IDs starting at 400000 across train then test. Inspect
@@ -48,14 +44,11 @@ clipping. Each converter requires image filenames relative to `--image-prefix`.
 A box with no visible area after clipping is rejected. Conversion stops if a
 positive-area box collapses after normalization. The Swift record stores
 pixel `xyxy` in `solution.arguments.coordinate` and a 0–1000 `bbox_2d` in the
-assistant message. The `images` field contains a local absolute path. Keep
-these intermediate files local.
+assistant message. The `images` field stores the absolute image path.
 
 ## Verify the splits
 
-Count image–expression pairs, including each expression for a repeated image.
-The following counts come from the manuscript, Section IV-A1. They are
-reference values for a full local conversion.
+Section IV-A1 counts each image–expression pair as one query.
 
 ```sh
 wc -l data/rrsisd/swift/rs_train.jsonl data/rrsisd/swift/rs_val.jsonl \
@@ -69,8 +62,7 @@ wc -l data/rrsisd/swift/rs_train.jsonl data/rrsisd/swift/rs_val.jsonl \
 | DIOR-RSVG | — | — | 7,500 |
 | AVVG-refGeo | — | — | 6,139 |
 
-A dash indicates a count unspecified in that section. Check source versions,
-split files and skipped rows if the counts differ.
+A dash indicates an unreported split size.
 
 ## Prepare a split for GeoRoD
 
@@ -81,6 +73,3 @@ split using its corresponding image directory. See [data format](../../docs/data
 python -m georod.data from-swift --input data/rrsisd/swift/rs_train.jsonl \
   --image-root data/rrsisd/images --output data/rrsisd/train.jsonl
 ```
-
-To test all three converters with temporary synthetic inputs, run
-`python -B -m unittest discover -s tests -p test_converters.py -v`.

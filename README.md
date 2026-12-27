@@ -12,8 +12,7 @@
 
 **GeoRoD learns from eight candidate boxes during training and predicts one box at test time.** On RRSIS-D, it improves Qwen3-VL-4B's single-pass grounding accuracy from **76.96% to 79.23%** at IoU > 0.5. At inference, the student needs only the image and the referring expression.
 
-> [!NOTE]
-> **Code availability.** We will open-source the implementations of [`route` and `classify`](georod/rewards/routing.py) upon acceptance of the paper. This release includes the [GeoRoD trainer](swift/rlhf_trainers/georod_trainer.py), data preparation, supervised fine-tuning, inference and evaluation. You can inspect the post-training schedule with `rlhf --plan`. Running GeoRoD post-training requires the two routing functions.
+> We will release the source code for [`route` and `classify`](georod/rewards/routing.py) upon acceptance of the paper.
 
 [![GeoRoD training framework. The student samples boxes, geometric quality routes each response to GRPO or distillation, and three training metrics control teacher updates.](Images/GeoRoD.png)](Images/GeoRoD.png)
 
@@ -58,7 +57,7 @@ Run the commands from the repository root in a Bash shell.
 
 ### 1. Set up the environment
 
-Use Python 3.12 for training. The [requirements](requirements.txt) pin PyTorch 2.9.1, torchvision 0.24.1, Transformers 4.57.6 and qwen-vl-utils 0.0.14. Choose a PyTorch build compatible with your hardware. The repository includes [Swift](swift/) and loads it from the project root.
+Use Python 3.12 and the bundled [Swift](swift/) framework. The [requirements](requirements.txt) specify PyTorch 2.9.1, torchvision 0.24.1, Transformers 4.57.6 and qwen-vl-utils 0.0.14.
 
 ```bash
 python3.12 -m venv .venv
@@ -71,7 +70,7 @@ The version check should print `4.0.0.dev0`.
 
 ### 2. Prepare the data and model weights
 
-Download the [Qwen3-VL-4B-Instruct checkpoint](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct) and the data for your experiment. The repository includes the converters and synthetic examples. Trained GeoRoD weights and benchmark images are separate inputs.
+Download the [Qwen3-VL-4B-Instruct checkpoint](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct) and the dataset for your experiment.
 
 | Source | CLI key | Files to prepare |
 | :--- | :--- | :--- |
@@ -82,7 +81,7 @@ Download the [Qwen3-VL-4B-Instruct checkpoint](https://huggingface.co/Qwen/Qwen3
 For the RRSIS-D walkthrough, start with this layout.
 
 ```text
-GeoRoD-Swift/
+GeoRoD/
 ├── models/Qwen3-VL-4B-Instruct/      # Model, tokenizer and processor files
 └── data/rrsisd/
     ├── images/
@@ -90,7 +89,7 @@ GeoRoD-Swift/
     └── refs.json
 ```
 
-The converter expects pixel coordinates in `[left, top, right, bottom]` order. If your release contains `refs(unc).p`, see the [trusted-pickle instructions](tools/data/README.md) before converting. Use a new output path for each conversion.
+The converter expects pixel coordinates in `[left, top, right, bottom]` order. For `refs(unc).p`, follow the [RRSIS-D conversion instructions](tools/data/README.md#convert-annotations).
 
 ```bash
 python tools/data/convert_rrsisd_to_jsonl.py --src-dir data/rrsisd \
@@ -103,7 +102,7 @@ for split in train val test; do
 done
 ```
 
-Expect **12,181 train**, **1,740 validation** and **3,481 test** image–expression pairs. Multiple expressions can refer to the same image. Verify the source split IDs as well as the counts. For the other datasets, use the [dataset-specific conversion commands](docs/data.md#benchmark-preparation) and pass the corresponding `--benchmark` value when training, predicting and scoring.
+Expect **12,181 train**, **1,740 validation** and **3,481 test** image–expression pairs. Each referring expression counts as one query. For the other datasets, use the [dataset-specific conversion commands](docs/data.md#benchmark-preparation) and pass the corresponding `--benchmark` value when training, predicting and scoring.
 
 ## Experimental setup
 
@@ -136,13 +135,13 @@ Expect **12,181 train**, **1,740 validation** and **3,481 test** image–express
 
 ## Train on RRSIS-D
 
-**Check the budget before allocating GPUs.** Run `--plan` first. The reference runner uses one student process and full FP32 models. It serializes backpropagation over responses without sharding optimizer state. The example device numbers below illustrate placement. Check memory capacity before launching the 4B model.
+Preview the training schedule without loading model weights.
 
 ```bash
 python -m georod rlhf --data data/rrsisd/train.jsonl --plan
 ```
 
-The runner reconstructs the reported 870 updates by processing 14 complete query groups per update in two chunks of seven. This uses 12,180 queries and drops one shuffled query. The grouping is inferred from the budget. The original multi-GPU layout, vLLM execution and full 4B results have not been independently reproduced with this runner.
+To match the paper’s 870 updates, the single-process runner groups 14 queries per update into two batches of seven. This uses 12,180 queries and leaves one query out after shuffling.
 
 ### 1. Supervised fine-tuning
 
@@ -151,16 +150,16 @@ python -m georod sft --model models/Qwen3-VL-4B-Instruct \
   --data data/rrsisd/train.jsonl --out runs/sft --device cuda:0
 ```
 
-Check that `runs/sft/student/` contains the exported model and processor. The next stage reads this checkpoint to initialize all three policies.
+SFT saves the model and processor in `runs/sft/student/`. This checkpoint initializes the student, teacher and reference policy.
 
 ### 2. GeoRoD post-training
 
-The [training loop](swift/rlhf_trainers/georod_trainer.py) is available for review. Until the routing functions are released, the post-training command below exits before loading any weights. Continue to [evaluation](#evaluation) with your SFT checkpoint.
+The [GeoRoD trainer](swift/rlhf_trainers/georod_trainer.py) requires both routing functions. Until their release, use `rlhf --plan` to inspect the schedule or [evaluate the SFT checkpoint](#evaluation).
 
 <details>
 <summary>Post-training command and outputs for the full release</summary>
 
-The paper uses vLLM for sampling. Set `VLLM_PYTHON` to the Python executable in a separate CUDA environment containing Pillow and a Qwen3-VL-compatible vLLM installation. Here CUDA 0 holds the student, CUDA 1 holds the teacher and reference, and physical GPU 2 runs vLLM. The worker reads a temporary policy snapshot on each step, so reserve disk space for a full checkpoint.
+Set `VLLM_PYTHON` to the interpreter in a CUDA environment with Pillow and vLLM support for Qwen3-VL. This FP32 example places the student on GPU 0, the teacher and reference on GPU 1, and the vLLM sampler on GPU 2. The sampler reads one temporary checkpoint per update.
 
 ```bash
 export VLLM_PYTHON=/path/to/vllm-env/bin/python
@@ -183,7 +182,7 @@ For local Transformers sampling, replace `--backend vllm` and both `--vllm-*` op
 
 ## Evaluation
 
-The following examples use the SFT checkpoint from step 1. For another compatible checkpoint, replace the model path and choose a new output directory. Scores from the SFT checkpoint correspond to the baseline.
+These examples evaluate the SFT baseline. To evaluate another checkpoint, change `--model` and `--out`.
 
 ### Ground a single expression
 
@@ -217,15 +216,13 @@ python -m georod eval --data data/rrsisd/test.jsonl \
   --predictions runs/sft-test/predictions.jsonl
 ```
 
-For the paired analysis you also need a second model's greedy predictions. Here `runs/georod-test/predictions.jsonl` denotes an independently supplied file with the same query IDs. You can try the [synthetic example](#examples-and-tests) without either checkpoint.
+For Table VIII, pair the SFT results with a second model’s greedy predictions using the same query IDs. The example below reads those predictions from `runs/georod-test/predictions.jsonl`. See the [synthetic example](#examples-and-tests) for a complete input pair.
 
 ```bash
 python -m georod eval --data data/rrsisd/test.jsonl \
   --predictions runs/georod-test/predictions.jsonl \
   --baseline runs/sft-test/predictions.jsonl --per-query runs/georod-test/paired.jsonl
 ```
-
-The first evaluation reports the SFT gap. With a trained GeoRoD checkpoint, repeat the first two commands using that checkpoint and a fresh output directory to measure its gap.
 
 The last command holds the SFT grouping fixed. **Recovery** measures how often the new model succeeds on SFT greedy misses. **Retention** measures how often it preserves SFT greedy hits. Each subset is split again by whether any SFT sample hit the target. The model being evaluated always contributes its greedy prediction.
 
@@ -246,7 +243,7 @@ Look for `"queries": 4`, `"Pr@0.5": 50.0`, `"Pass@8": 75.0` and `"gap_acc_pp": 2
 
 ### 2. Compare the training reward and the evaluation threshold
 
-The fifth sample for *the building with a red roof* has an IoU of exactly 0.5. Use the public [geometric reward](georod/rewards/geometry.py) to check how the training and evaluation criteria treat this box.
+The fifth sample for *the building with a red roof* has an IoU of exactly 0.5. Use the [geometric reward](georod/rewards/geometry.py) to check how the training and evaluation criteria treat this box.
 
 ```bash
 python3 - <<'PY'
@@ -270,4 +267,4 @@ Expected output is `IoU 0.50, reward 0.55, Pr@0.5 hit False`. The geometric rewa
 
 ---
 
-GeoRoD builds on the Swift code in [RS_GRPO_OPD](https://github.com/Marloweeee/RS_GRPO_OPD/tree/00cf93e9486ea9c0b491ac8f2f6b08a978e704f8). Use `python -m georod` from this repository's root directory. See [source provenance](NOTICE.md) and the [upstream license](LICENSE).
+GeoRoD builds on [RS_GRPO_OPD](https://github.com/Marloweeee/RS_GRPO_OPD) and [ms-swift](https://github.com/modelscope/ms-swift).
