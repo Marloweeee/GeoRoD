@@ -265,4 +265,4 @@ Expected output is `IoU 0.50, reward 0.55, Pr@0.5 hit False`. The geometric rewa
 
 ---
 
-GeoRoD builds on [RS_GRPO_OPD](https://github.com/Marloweeee/RS_GRPO_OPD) and [ms-swift](https://github.com/modelscope/ms-swift).
+GeoRoD builds on [ms-swift](https://github.com/modelscope/ms-swift).
