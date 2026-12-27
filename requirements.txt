@@ -1,0 +1,9 @@
+# Use a clean environment. The Swift sources are included in this checkout.
+-r requirements/framework.txt
+torch==2.9.1
+torchvision==0.24.1
+transformers==4.57.6
+qwen-vl-utils==0.0.14
+msgspec
+pillow>=10
+numpy>=1.26,<3

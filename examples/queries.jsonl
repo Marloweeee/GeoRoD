@@ -1,0 +1,4 @@
+{"id": "red", "image": "images/scene.png", "query": "the building with a red roof", "bbox_2d": [90, 100, 330, 350]}
+{"id": "blue", "image": "images/scene.png", "query": "the building with a blue roof", "bbox_2d": [650, 125, 850, 300]}
+{"id": "yellow", "image": "images/scene.png", "query": "the building with a yellow roof", "bbox_2d": [110, 625, 370, 875]}
+{"id": "purple", "image": "images/scene.png", "query": "the building with a purple roof", "bbox_2d": [690, 625, 890, 875]}

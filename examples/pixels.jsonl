@@ -1,0 +1,4 @@
+{"id": "red", "image": "images/scene.png", "query": "the building with a red roof", "image_size": [200, 160], "bbox_xyxy": [18, 16, 66, 56]}
+{"id": "blue", "image": "images/scene.png", "query": "the building with a blue roof", "image_size": [200, 160], "bbox_xyxy": [130, 20, 170, 48]}
+{"id": "yellow", "image": "images/scene.png", "query": "the building with a yellow roof", "image_size": [200, 160], "bbox_xyxy": [22, 100, 74, 140]}
+{"id": "purple", "image": "images/scene.png", "query": "the building with a purple roof", "image_size": [200, 160], "bbox_xyxy": [138, 100, 178, 140]}
