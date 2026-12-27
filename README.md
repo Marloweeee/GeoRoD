@@ -12,8 +12,6 @@
 
 **GeoRoD learns from eight candidate boxes during training and predicts one box at test time.** On RRSIS-D, it improves Qwen3-VL-4B's single-pass grounding accuracy from **76.96% to 79.23%** at IoU > 0.5. At inference, the student needs only the image and the referring expression.
 
-> We will release the source code for [`route` and `classify`](georod/rewards/routing.py) upon acceptance of the paper.
-
 [![GeoRoD training framework. The student samples boxes, geometric quality routes each response to GRPO or distillation, and three training metrics control teacher updates.](Images/GeoRoD.png)](Images/GeoRoD.png)
 
 *Figure 2 from the paper. Only the teacher sees the target-centered spatial cue. The student learns to predict coordinates from the original image.*
